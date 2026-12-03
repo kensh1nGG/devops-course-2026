@@ -213,3 +213,51 @@ connect() failed (111: Connection refused).
 локальную публикацию портов и права .env.
 Проверены коды 0 и 1 при временной публикации 5000 на всех адресах.
 Создан снимок VirtualBox 05-docker-compose.
+
+## 10. Ansible
+
+Управляющий узел: Ubuntu WSL, пользователь student.
+Проект: ~/devops-course-2026/ansible.
+Управляемый узел: Ubuntu Server 24.04, 192.168.56.102.
+
+Bootstrap inventory: inventory/bootstrap.ini.
+Первичный доступ: student, SSH-порт 22, пароль вводится вручную.
+Prod inventory: inventory/prod.ini.
+Повторный доступ: devops, SSH-порт 22, ключ ~/.ssh/devops_vm.
+Закрытый ключ хранится только на управляющем узле.
+Парольная фраза ключа перед запуском загружается в ssh-agent.
+
+Роли:
+- base: базовые пакеты и Docker из официального репозитория;
+- ssh: пользователь devops, открытый ключ, sudo, защита SSH и UFW;
+- nginx: reverse proxy на порту 80;
+- app: загрузка готового образа, контейнер и проверка /health.
+
+Образ: ghcr.io/kensh1ngg/devops-ci-app
+Проверенный тег:
+b3db5de877396b0510e6384b574d564bbe4312d7
+
+Контейнер: devops-ci-app.
+Публикация: 127.0.0.1:5000:5000.
+Внешняя проверка: http://192.168.56.102/health.
+UFW разрешает TCP 22 и 80.
+Nginx перед reload проверяется командой nginx -t.
+
+Все команды выполняются из каталога ansible/.
+
+Первый запуск:
+ansible-playbook -i inventory/bootstrap.ini site.yml --ssh-common-args="-F /dev/null -o PreferredAuthentications=password -o PubkeyAuthentication=no" --ask-pass --ask-become-pass
+
+Повторный запуск:
+ansible-playbook site.yml --ssh-common-args="-F /dev/null"
+
+Аудит без изменения конфигурации:
+ansible-playbook verify.yml --ssh-common-args="-F /dev/null"
+
+Первый запуск: ok=27, changed=18, failed=0.
+Повторный запуск: ok=24, changed=0, failed=0.
+После ручного удаления контейнера и изменения порта Nginx
+сервис вернул 502. Site.yml восстановил его: changed=3.
+Несуществующий тег дал ошибку до изменения работающего контейнера.
+Verify.yml обнаружил остановленный контейнер.
+После восстановления итоговый аудит: ok=7, changed=0, failed=0.
